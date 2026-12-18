@@ -61,11 +61,16 @@ The dataset is **not** included in this repository (it is about 2.2 million rows
 
 The dataset has 2,196,737 rows (one per hospital stay) and 33 columns. Cleaning removed 266,576 stays (54,460 in-hospital deaths, 207,613 newborn and neonatal stays, and 4,503 with invalid or missing values), leaving **1,930,161 stays, 48.6% of them long**. Stays at hospitals whose identity is redacted were kept, with the hospital recorded as "Unknown."
 
+## Data used
+
 | Role | Columns |
 | --- | --- |
 | Inputs (9) | Permanent Facility Id, Age Group, Type of Admission, Emergency Department Indicator, CCSR Diagnosis Code, APR DRG Code, APR MDC Code, APR Severity of Illness Code, APR Medical Surgical Description |
 | Evaluation only | Race, Ethnicity, Gender, Payment Typology 1 (insurance), Zip Code |
 | Excluded | Patient disposition, procedures, total charges, total costs (they reveal the outcome); Payment Typology 2 and 3 (largely empty) |
+
+## Reproducibility
+- A single random seed (`SEED = 46`) is used for sampling, splitting, cross-validation, the random forest, and the neural network.
 
 The data is **not included in this repository** because of its size. Download the CSV from the link above.
 
@@ -144,19 +149,6 @@ The full notebook takes roughly **1.5–2 hours**. Times depend on the Colab mac
 13. Proxy test: predicting race from the model inputs
 14. Mitigation: group-specific thresholds for equal true positive rates across races
 15. Zip-code experiment
-
-## Data used
-
-- **Model inputs (9):** age group, type of admission, emergency department indicator, hospital (Permanent Facility Id), CCSR diagnosis code, APR DRG code, APR MDC code, APR severity of illness, APR medical/surgical classification
-- **Fairness evaluation only (never model inputs):** race, gender, ethnicity, zip code, insurance (Payment Typology 1)
-- **Excluded (reflect the outcome of the stay):** patient disposition, procedures, total charges, total costs
-
-## Main results
-| Model | AUROC | Precision | Recall (long stays) | F1 |
-
-
-## Reproducibility
-- A single random seed (`SEED = 46`) is used for sampling, splitting, cross-validation, the random forest, and the neural network.
 
 ## Troubleshooting
 
