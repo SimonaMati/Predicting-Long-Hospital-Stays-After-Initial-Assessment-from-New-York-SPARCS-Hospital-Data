@@ -172,7 +172,7 @@ Check that `DATA_PATH` matches the exact location and name of the CSV file. In C
 | `Class_Project_Matiukaite.ipynb` | Full notebook: cleaning, models, fairness audit, proxy test, mitigation, zip-code experiment |
 | `Project_Report_Matiukaite.pdf` | Project report |
 | `requirements.txt` | Library versions used |
-| `*.png` | Figures (fairness by race) |
+| `fairness_by_race.png` | Figures (fairness by race) |
 
 ## Limitations
 
