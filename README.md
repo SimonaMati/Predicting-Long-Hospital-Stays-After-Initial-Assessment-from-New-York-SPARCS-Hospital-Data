@@ -8,6 +8,41 @@ This project predicts whether a hospital stay will last **4 days or more** (a "l
 
 Beyond accuracy, the project audits **fairness** across racial, ethnicity, gender, and insurance groups, tests whether race can still be predicted from the model inputs (a **proxy test**), applies one **mitigation** method (group-specific thresholds), and runs an extra experiment that adds **zip-code** back as an input. The **zip-code** experiment is modeled on a case at the University of Chicago Medicine from 2017, where adding patients' zip-codes made a length-of-stay model more accurate but would have steered help away from patients in poor, predominantly African American neighborhoods. The project's central question is whether a model built without zip codes would be fair. To answer it, the project checks whether predictions are equally accurate across racial, ethnic, gender, and insurance groups, whether other inputs can still reveal a patient's race, and, where gaps remain, whether they can be reduced and at what cost to accuracy.
 
+## Results
+
+Three models were tuned and evaluated once on a held-out test set of 60,000 stays (threshold 0.5).
+
+| Model | AUROC | Precision | Recall (long stays) | F1 |
+| --- | --- | --- | --- | --- |
+| **Neural network (1 hidden layer)** | **0.8437** | 0.7529 | **0.7467** | **0.7498** |
+| Logistic regression | 0.8325 | 0.7460 | 0.7340 | 0.7399 |
+| Random forest | 0.8261 | **0.7555** | 0.6855 | 0.7188 |
+
+The neural network was the most accurate, but logistic regression came within about 0.01 on every metric, and networks with one to four hidden layers all reached the same validation AUROC (0.844–0.845). The relationships in these inputs appear to be mostly simple: severity of illness and diagnosis group carry most of the signal.
+
+**Fairness audit.** Error rates were compared between groups that were never given to the models. Gaps between racial groups were the smallest of all attributes; gaps between insurance types were by far the largest.
+
+| Attribute | TPR gap (neural network) | FPR gap (neural network) |
+| --- | --- | --- |
+| Race | 0.033 | 0.056 |
+| Ethnicity | 0.064 | 0.062 |
+| Gender | 0.070 | 0.090 |
+| Insurance | 0.144 | 0.220 |
+
+**Proxy test.** Even without race among the inputs, a logistic regression predicted a patient's race from the nine inputs with a macro AUROC of 0.80 (accuracy 0.655 vs. 0.530 for always guessing the most common race). Almost all of this came from one input: removing the hospital dropped the macro AUROC from 0.788 to 0.614; no other input changed it by more than 0.007.
+
+**Mitigation.** Group-specific decision thresholds reduced the TPR gap between the three largest racial groups from 0.033 to 0.013, with no loss in accuracy (0.755 → 0.756). The Multi-racial group was too small for a reliable threshold (224 long stays) and overshot the target.
+
+**Zip-code experiment.** Adding the three-digit zip code to the final network did not improve accuracy (AUROC 0.8437 → 0.8426), but it made race easier to predict (0.788 → 0.806) and widened the race TPR gap (0.033 → 0.043).
+
+![True and false positive rates by race for all three models](fairness_by_race.png)
+
+*True positive rate (long stays caught) and false positive rate (short stays wrongly flagged) by race, for all three models.*
+
+**Takeaway:** leaving out zip code avoided adding race information that brought no gain in accuracy, but the remaining inputs still carried that information, mostly through the hospital. Fairness has to be measured directly, not assumed from the list of inputs.
+
+**Caveat on scale:** all results come from a single train–test split without confidence intervals, so small differences between models and groups should be read as observed, not proven.
+
 ## Repository contents
 
 | File | Description |
@@ -18,6 +53,22 @@ Beyond accuracy, the project audits **fairness** across racial, ethnicity, gende
 
 The dataset is **not** included in this repository (it is about 2.2 million rows). See *Getting the data* below.
 
+## Data
+
+| Source | Use |
+| --- | --- |
+| [Hospital Inpatient Discharges (SPARCS De-Identified): 2024](https://health.data.ny.gov/Health/Hospital-Inpatient-Discharges-SPARCS-De-Identified/sf4k-39ay/about_data), New York State Department of Health | All model inputs, labels, and fairness attributes |
+
+The dataset has 2,196,737 rows (one per hospital stay) and 33 columns. Cleaning removed 266,576 stays (54,460 in-hospital deaths, 207,613 newborn and neonatal stays, and 4,503 with invalid or missing values), leaving **1,930,161 stays, 48.6% of them long**. Stays at hospitals whose identity is redacted were kept, with the hospital recorded as "Unknown."
+
+| Role | Columns |
+| --- | --- |
+| Inputs (9) | Permanent Facility Id, Age Group, Type of Admission, Emergency Department Indicator, CCSR Diagnosis Code, APR DRG Code, APR MDC Code, APR Severity of Illness Code, APR Medical Surgical Description |
+| Evaluation only | Race, Ethnicity, Gender, Payment Typology 1 (insurance), Zip Code |
+| Excluded | Patient disposition, procedures, total charges, total costs (they reveal the outcome); Payment Typology 2 and 3 (largely empty) |
+
+The data is **not included in this repository** because of its size. Download the CSV from the link above.
+
 ## Getting the data
 
 1. Open the dataset page on Health Data NY:
@@ -25,6 +76,18 @@ The dataset is **not** included in this repository (it is about 2.2 million rows
    https://health.data.ny.gov/Health/Hospital-Inpatient-Discharges-SPARCS-De-Identified/sf4k-39ay
 2. Click **Export** on the right side of the window (next to the purple 'Actions' dropdown button) and download the data as **CSV**.
 3. The data is public and de-identified, therefore no registration or approval is required.
+
+## Models
+
+All randomness uses seed 46. Hyperparameters were tuned on training data only.
+
+| | Logistic regression | Random forest | Neural network |
+| --- | --- | --- | --- |
+| Tuned | C ∈ {0.001, 0.01, 0.1, 1, 2, 5} | max depth, min leaf size, max features | depth (1–4 hidden layers) |
+| Selected | C = 1 | depth 20, leaf size 1, 10% of columns per split | 1 hidden layer (256 units), 11 epochs |
+| Tuning method | 5-fold stratified CV, full training set | 5-fold stratified CV, 50,000-stay subsample | single validation split (20%), early stopping (patience 3) |
+| Final training | 240,000 stays | 240,000 stays, 200 trees | 240,000 stays |
+| Other | | | LeakyReLU, dropout 0.5, Adam (lr 0.001), batch size 512 |
 
 ## How to run the notebook
 
@@ -109,6 +172,29 @@ This means Colab did not receive permission to access Google Drive. Common fixes
 **`FileNotFoundError` when loading the data**
 
 Check that `DATA_PATH` matches the exact location and name of the CSV file. In Colab, you can right-click the file in the Files panel and choose **Copy path**.
+
+## Repository contents
+
+| File | Description |
+| --- | --- |
+| `Class_Project_Matiukaite.ipynb` | Full notebook: cleaning, models, fairness audit, proxy test, mitigation, zip-code experiment |
+| `Project_Report_Matiukaite.pdf` | Project report |
+| `requirements.txt` | Library versions used |
+| `*.png` | Figures (ROC curves, fairness by race, trade-off, feature importance, and more) |
+
+## Limitations
+
+- **No timestamps.** Severity of illness and diagnosis group are recorded at discharge, so they only stand in for the doctors' early assessment.
+- **Coarse race categories.** SPARCS uses four race groups; smaller groups are merged into "Other Race" and cannot be analyzed separately.
+- **Repeat visits cannot be linked**, so each stay is treated as independent.
+- **Three-digit zip codes only**, much coarser than the neighborhood-level information in the Chicago case, so the zip-code experiment likely understates the effect of full zip codes.
+- **Tuning shortcuts:** the random forest was tuned on a 50,000-stay subsample and the neural network on a single validation split, to save time.
+- **Single split, no confidence intervals**; small differences are not tested for significance.
+- **New York 2024 only**; results may not generalize to other states or years.
+
+## Future work
+
+Bootstrap confidence intervals, calibration checks for each racial group, SHAP explanations of how much the hospital contributes for patients of different races, and learned embeddings for the hospital and diagnosis codes instead of one-hot encoding.
 
 ## Acknowledgments
 
